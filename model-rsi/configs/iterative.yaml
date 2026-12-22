@@ -1,0 +1,19 @@
+# 覆盖顺序为通用、场景、实验、命令行。dry-run 展示最终值。
+seed: 42
+sampling:
+  temperature: 0.6
+  continuation_temperature: 0.0
+  evaluation_temperature: 0.0
+  top_p: 1.0
+  top_k: 0
+promotion:
+  min_gain_pp: 2
+  min_retention: 0.50
+  submit: 0.60
+  accept: 0.70
+  stall_limit: 4
+# 未覆盖的训练参数由 Settings 补全，训练启动前会写入完整的冻结协议。
+training: {}
+scenes:
+  shopping: scenes/shopping.yaml
+  countdown: scenes/countdown.yaml

@@ -1,0 +1,14 @@
+# R00 的历史训练错例。题单和模型路径来自已冻结的 Shopping main 实验。
+experiment: teacher-step-sft3
+source: main
+rounds: [1, 2, 3, 4]
+selection: first_guard_free_failure
+teacher:
+  model: deepseek-v4-flash
+  thinking: enabled
+  max_tokens: 8192
+  concurrency: 8
+  timeout: 240
+training:
+  epochs: 3
+  seed: 42

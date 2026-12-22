@@ -1,0 +1,45 @@
+# 机器上的环境、密钥与本地配置
+/rsi-env/
+/rsi-workspace/
+.venv*/
+.env
+.env.*
+*.local.yaml
+*.pem
+*.key
+/.vscode/
+/.idea/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+
+# 不限制第三方框架里的 models、data 等源码包
+/models/
+/outputs/
+/runs/
+/checkpoints/
+/logs/
+/wheelhouse/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+*.sqlite*
+
+# 仅保存 Agent 流程的三份题单和元数据
+/shopping-grpo-longhorizon-main/.venv*/
+/shopping-grpo-longhorizon-main/examples/
+/shopping-grpo-longhorizon-main/experiments/
+/shopping-grpo-longhorizon-main/data/*
+!/shopping-grpo-longhorizon-main/data/environment.json
+!/shopping-grpo-longhorizon-main/data/sft/
+!/shopping-grpo-longhorizon-main/data/evaluation/
+/shopping-grpo-longhorizon-main/data/sft/*
+!/shopping-grpo-longhorizon-main/data/sft/train.jsonl
+!/shopping-grpo-longhorizon-main/data/sft/validation.jsonl
+!/shopping-grpo-longhorizon-main/data/sft/metadata.json
+/shopping-grpo-longhorizon-main/data/evaluation/*
+!/shopping-grpo-longhorizon-main/data/evaluation/tasks.jsonl
+!/shopping-grpo-longhorizon-main/data/evaluation/metadata.json

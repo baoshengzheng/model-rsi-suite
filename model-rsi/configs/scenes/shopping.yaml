@@ -1,0 +1,28 @@
+root: ../shopping-grpo-longhorizon-main
+source: src
+adapter: rsi.tasks.shopping:Shopping
+client: rsi.tasks.shopping.inference:build_client
+base: outputs/models/sft-merged
+data:
+  train: data/sft/train.jsonl
+  validation: data/sft/validation.jsonl
+  test: data/evaluation/tasks.jsonl
+sizes: {train: 800, validation: 200, test: 200}
+environment:
+  base_url: http://127.0.0.1:5700
+  max_steps: 35
+  max_tokens: 512
+  context_window: 24576
+  context_safety_margin: 512
+  observation_token_budget: 1536
+  observation_detail_token_budget: 4096
+  observation_generic_token_budget: 768
+  observation_search_top_k: 20
+# 保留全部纠正成功轨迹。初采成功占最终训练条数的目标比例，0.2 表示 20%。
+direct_success_ratio: 0.0
+sampling: {correction: teacher_step}
+teacher: ../teachers/deepseek.yaml
+training:
+  format: shopping
+  max_length: 24576
+  epochs: 3

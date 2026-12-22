@@ -1,0 +1,12 @@
+root: ../rsi-workspace
+adapter: rsi.tasks.countdown.iterative:Countdown
+client: rsi.tasks.countdown.inference:CountdownClient
+base: models/Qwen2.5-1.5B
+data:
+  train: datasets/countdown/iterative/train.jsonl
+  validation: datasets/countdown/iterative/validation.jsonl
+  test: datasets/countdown/iterative/test.jsonl
+sizes: {train: 800, validation: 200, test: 200}
+environment: {max_tokens: 32}
+sampling: {correction: reference_prefix}
+training: {format: countdown, max_length: 512, global_batch: 16, learning_rate: 0.00003}

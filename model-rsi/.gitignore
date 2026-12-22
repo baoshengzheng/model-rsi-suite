@@ -1,0 +1,46 @@
+# 本机工具、开发约定和机器专属路径
+/AGENTS.md
+/.claude/
+/.codex/
+/.vscode/
+/.idea/
+*.local.yaml
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 运行产物、模型和私有题单。根路径规则不会过滤 verl 的同名源码目录。
+/runs
+/logs
+/datasets
+/models
+/outputs
+/checkpoints/
+/wandb/
+*.safetensors
+*.pt
+*.ckpt
+*.sqlite*
+*.log
+
+# 本地历史快照和旧检查工具
+/archives
+/handoff
+/legacy
+/scripts/checks/
+/docs/output/
+
+# 虚拟环境、安装包和缓存
+/.venv*
+/wheelhouse
+/third_party/*.tar.gz
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+/.coverage
+.DS_Store
+Thumbs.db

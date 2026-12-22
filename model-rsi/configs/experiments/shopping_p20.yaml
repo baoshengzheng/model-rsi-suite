@@ -1,0 +1,4 @@
+# 仅列出与常规 Shopping 不同的参数，继承场景的 3 个 epoch。
+scene: shopping
+series: teacher-p20
+direct_success_ratio: 0.2

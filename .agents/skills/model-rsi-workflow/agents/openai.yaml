@@ -1,0 +1,4 @@
+interface:
+  display_name: "Model-RSI 训练"
+  short_description: "指定 Shopping 训练参数，逐步执行实验、读取轨迹并查看结果"
+  default_prompt: "请用 $model-rsi-workflow 开始一轮 Shopping 训练。先说明将使用的模型、题单和实验目录，再按默认参数和已有授权逐步执行。"

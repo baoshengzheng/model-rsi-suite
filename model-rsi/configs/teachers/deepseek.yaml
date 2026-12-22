@@ -1,0 +1,6 @@
+# 只保存推理参数。凭据由运行时交互输入。
+model: deepseek-v4-flash
+thinking: enabled
+max_tokens: 8192
+concurrency: 8
+timeout: 240

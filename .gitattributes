@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.gz binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.jsonl -text
+model-rsi/third_party/verl/** -text
