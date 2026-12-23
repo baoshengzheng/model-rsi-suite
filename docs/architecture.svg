@@ -1,137 +1,152 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 946" width="1120" height="946"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 958" width="1120" height="958"
      role="img" aria-labelledby="title desc" lang="zh-CN">
-  <title id="title">Model-RSI Suite · Shopping 系统架构</title>
-  <desc id="desc">外部 Agent 按 Skill 调用 model-rsi-agent 工具并核对回执。学生与模拟器交互，保存并判定轨迹。教师定位首错并纠正一步，学生回放后自主续写。纠正成功的轨迹进入 LoRA 训练，直接成功的轨迹按需混入。晋级集决定保留哪个版本，独立验收决定是否导出。未通过时可从选定版本继续。</desc>
+  <title id="title">Model-RSI Suite · 外部 Agent 如何调用一个工具</title>
+  <desc id="desc">外部 Agent 依据 Skill 和当前可用工具选择一步。model-rsi-agent 解析命令和参数，锁定实验、核对轮次、依赖和授权。写入 pending 后只执行指定工具。完成后保存事件，返回 receipt 和 available。采样使用购物模拟器，诊断使用教师服务，训练和评测使用 model-rsi。</desc>
   <defs>
     <style>
-      text {font-family:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#172c46}
-      .title {font-size:24px;font-weight:700}
-      .h {font-size:22px;font-weight:650}
-      .body {font-size:19px;fill:#40556d}
-      .note {font-size:17px;fill:#455e7c}
-      .blue {fill:#284fa8}
-      .green {fill:#08665b}
-      .amber {fill:#914710}
-      .card {stroke-width:1.6}
-      .control {fill:#eef3ff;stroke:#bbccef}
-      .student {fill:#f0f6ff;stroke:#b0cbee}
-      .teach {fill:#fff6e9;stroke:#ebc491}
-      .train {fill:#ecf9f5;stroke:#a6dbce}
-      .eval {fill:#f5f2ff;stroke:#cbc0ee}
-      .arrow,.loop,.opt {fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-      .arrow {stroke:#516b89;marker-end:url(#tip)}
-      .loop {stroke:#236bba;marker-end:url(#return)}
-      .opt {stroke:#67809c;stroke-dasharray:6 6;marker-end:url(#tip)}
-      .icon {fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+      text {font-family:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#182e48}
+      .heading {font-size:26px;font-weight:700}
+      .title {font-size:22px;font-weight:700}
+      .body {font-size:19px;fill:#344f6b}
+      .small {font-size:17px;fill:#4d6480}
+      .code {font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:17px;fill:#24559d}
+      .number {font-size:17px;fill:white;font-weight:700;text-anchor:middle}
+      .blue {fill:#204e9b}
+      .line,.flow,.branch {fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+      .line {stroke:#536f90;marker-end:url(#arrow)}
+      .flow {stroke:#245fcc;marker-end:url(#blueArrow)}
+      .branch {stroke:#6f86a6;stroke-dasharray:6 6}
     </style>
-    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
-      <path d="M0 0 10 5 0 10Z" fill="#516b89"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#536f90"/>
     </marker>
-    <marker id="return" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
-      <path d="M0 0 10 5 0 10Z" fill="#236bba"/>
+    <marker id="blueArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#245fcc"/>
     </marker>
   </defs>
-  <rect width="1120" height="946" rx="22" fill="#f6f8fc"/>
 
-  <!-- The external Agent chooses one currently available tool per turn. -->
-  <g class="card control">
-    <rect x="52" y="24" width="268" height="100" rx="16"/>
-    <rect x="426" y="24" width="246" height="100" rx="16" fill="#214b9c" stroke="#214b9c"/>
-    <rect x="798" y="24" width="270" height="100" rx="16"/>
+  <!-- The external Agent, not the CLI, decides which available tool to call. -->
+  <rect width="1120" height="958" rx="20" fill="#f5f8fd"/>
+  <rect x="82" y="24" width="410" height="100" rx="16" fill="#1d4691"/>
+  <rect x="668" y="24" width="410" height="100" rx="16" fill="#eaf0ff" stroke="#b5c9ef" stroke-width="1.6"/>
+  <g text-anchor="middle">
+    <text x="287" y="64" class="heading" style="fill:white">外部 Agent</text>
+    <text x="287" y="99" class="body" style="fill:#e6efff">核对回执，选择下一步或停止</text>
+    <text x="873" y="64" class="heading blue">SKILL.md</text>
+    <text x="873" y="99" class="body">第 4 节规定顺序 · 第 7 节提供默认参数</text>
+    <text x="580" y="63" class="body">读取流程</text>
+  </g>
+  <path d="M665 78H497" class="line"/>
+  <text x="251" y="161" class="code">call &lt;tool&gt; --execute</text>
+
+  <!-- One authorized, state-changing call. Read-only commands do not enter this path. -->
+  <rect x="58" y="182" width="1032" height="633" rx="20" fill="white" stroke="#c6d6ee" stroke-width="1.8"/>
+  <path d="M233 126V225" class="flow"/>
+  <text x="1063" y="214" text-anchor="end" class="heading blue">model-rsi-agent</text>
+  <g fill="#f0f5ff" stroke="#b7ccef" stroke-width="1.6">
+    <rect x="84" y="230" width="298" height="141" rx="14"/>
+    <rect x="425" y="230" width="298" height="141" rx="14"/>
+    <rect x="766" y="230" width="298" height="141" rx="14"/>
+    <rect x="766" y="416" width="298" height="141" rx="14"/>
+    <rect x="425" y="416" width="298" height="141" rx="14" fill="#e5eeff" stroke="#7da4e8"/>
+    <rect x="84" y="416" width="298" height="141" rx="14"/>
+  </g>
+  <g fill="#295ba9">
+    <circle cx="113" cy="260" r="16"/>
+    <circle cx="454" cy="260" r="16"/>
+    <circle cx="795" cy="260" r="16"/>
+    <circle cx="795" cy="446" r="16"/>
+    <circle cx="454" cy="446" r="16"/>
+    <circle cx="113" cy="446" r="16"/>
+  </g>
+  <g class="number">
+    <text class="number" x="113" y="266">1</text>
+    <text class="number" x="454" y="266">2</text>
+    <text class="number" x="795" y="266">3</text>
+    <text class="number" x="795" y="452">4</text>
+    <text class="number" x="454" y="452">5</text>
+    <text class="number" x="113" y="452">6</text>
+  </g>
+  <g class="title">
+    <text x="140" y="268">解析命令与参数</text>
+    <text x="481" y="268">读取实验状态</text>
+    <text x="822" y="268">检查工具可用性</text>
+    <text x="822" y="454">写入待执行记录</text>
+    <text x="481" y="454">执行指定工具</text>
+    <text x="140" y="454">返回本步回执</text>
   </g>
   <g text-anchor="middle">
-    <text x="186" y="65" class="title blue">SKILL.md</text>
-    <text x="186" y="98" class="body">工具顺序与默认参数</text>
-    <text x="549" y="65" class="title" style="fill:white">外部 Agent</text>
-    <text x="549" y="98" class="body" style="fill:#e5efff">每次调用一个工具</text>
-    <text x="933" y="65" class="title blue">model-rsi-agent</text>
-    <text x="933" y="98" class="body">依赖校验 · 授权 · 断点恢复</text>
-    <text x="373" y="66" class="note">流程指引</text>
-    <text x="735" y="49" class="note">调用工具</text>
-    <text x="735" y="115" class="note">返回回执</text>
-  </g>
-  <path d="M322 79H421" class="arrow"/>
-  <path d="M674 59H793" class="arrow"/>
-  <path d="M796 87H677" class="arrow"/>
-  <path d="M933 125V164" class="arrow"/>
+    <text x="233" y="300" class="code">agent.sh · __main__.py</text>
+    <text x="233" y="330" class="body">新实验合并默认值与覆盖项</text>
+    <text x="233" y="355" class="body">续跑沿用冻结配置</text>
+    <text x="574" y="300" class="code">session.py</text>
+    <text x="574" y="330" class="body">加锁后核对轮次与 Best</text>
+    <text x="574" y="355" class="body">读取已完成步骤与中断记录</text>
+    <text x="915" y="300" class="code">tools.py</text>
+    <text x="915" y="330" class="body">检查前置步骤和教师授权</text>
+    <text x="915" y="355" class="body">输入缺失或已完成时拒绝执行</text>
 
-  <!-- The training path snakes from sampling to correction and back to SFT. -->
-  <rect x="52" y="168" width="1016" height="666" rx="20" fill="white" stroke="#cdd9e9" stroke-width="1.6"/>
-  <text x="80" y="210" class="title">model-rsi</text>
-  <text x="217" y="210" class="body">Shopping 训练与评测</text>
-  <text x="1040" y="209" class="note" text-anchor="end">图中数值为默认配置</text>
-  <g class="card">
-    <rect x="80" y="236" width="272" height="128" rx="14" class="student"/>
-    <rect x="424" y="236" width="272" height="128" rx="14" class="student"/>
-    <rect x="768" y="236" width="272" height="128" rx="14" class="teach"/>
-    <rect x="768" y="431" width="272" height="128" rx="14" class="student"/>
-    <rect x="424" y="431" width="272" height="128" rx="14" class="train"/>
-    <rect x="80" y="431" width="272" height="128" rx="14" class="train"/>
-    <rect x="80" y="626" width="272" height="128" rx="14" class="eval"/>
-    <rect x="424" y="626" width="272" height="128" rx="14" class="eval"/>
-    <rect x="768" y="626" width="272" height="128" rx="14" class="eval"/>
+    <text x="915" y="486" class="code">session.py · pending</text>
+    <text x="915" y="516" class="body">核对协议、题单与底座</text>
+    <text x="915" y="541" class="body">先记录工具名和参数</text>
+    <text x="574" y="486" class="code">shopping.py · ShoppingRound</text>
+    <text x="574" y="516" class="body">按工具名调用一个方法</text>
+    <text x="574" y="541" class="body">读取该步骤所需的输入</text>
+    <text x="233" y="486" class="code">receipt + available</text>
+    <text x="233" y="516" class="body">成功后清除 pending</text>
+    <text x="233" y="541" class="body">记录结果，重算可用工具</text>
+  </g>
+  <path d="M384 301H420" class="line"/>
+  <path d="M725 301H761" class="line"/>
+  <path d="M915 373V411" class="line"/>
+  <path d="M764 487H728" class="line"/>
+  <path d="M423 487H387" class="line"/>
+  <path d="M82 487H44Q24 487 24 467V94Q24 74 44 74H77" class="flow"/>
+
+  <!-- The three columns are alternatives, not an automatic sequence of calls. -->
+  <path d="M574 559V605M233 618V605H915V618M574 605V618" class="branch"/>
+  <text x="84" y="590" class="body blue" style="font-weight:700">第 5 步的三类工具</text>
+  <text x="1064" y="590" text-anchor="end" class="small">虚线表示本次可选的执行路径</text>
+  <g stroke-width="1.6">
+    <rect x="84" y="620" width="298" height="168" rx="14" fill="#edf8fb" stroke="#a3d6e2"/>
+    <rect x="425" y="620" width="298" height="168" rx="14" fill="#fff6e9" stroke="#ebc491"/>
+    <rect x="766" y="620" width="298" height="168" rx="14" fill="#eef8f2" stroke="#a3d8b9"/>
   </g>
   <g text-anchor="middle">
-    <text x="216" y="273" class="h blue">当前 Best 采样</text>
-    <text x="216" y="308" class="body">ShopSimulator · 800 题</text>
-    <text x="216" y="337" class="body">每题一次，保存完整轨迹</text>
-    <text x="560" y="273" class="h blue">获取轨迹与严格判分</text>
-    <text x="560" y="308" class="body">核对轨迹索引</text>
-    <text x="560" y="337" class="body">按 gold_purchase 判定</text>
-    <text x="904" y="273" class="h amber">教师模型</text>
-    <text x="904" y="308" class="body">定位首错并给出证据</text>
-    <text x="904" y="337" class="body">只替换一个动作</text>
+    <text x="233" y="656" class="title" style="fill:#126278">采样与轨迹处理</text>
+    <text x="233" y="688" class="code" style="fill:#126278">sample_worker.py</text>
+    <text x="233" y="713" class="code" style="fill:#126278">trajectories.py</text>
+    <text x="233" y="745" class="body">保存初采、获取完整轨迹</text>
+    <text x="233" y="771" class="body">判分并筛选可核验错例</text>
 
-    <text x="904" y="468" class="h blue">环境回放与学生续写</text>
-    <text x="904" y="503" class="body">回放前缀，执行纠正动作</text>
-    <text x="904" y="532" class="body">未结束时由 Best 续写一次</text>
-    <text x="560" y="468" class="h green">构建 SFT 数据</text>
-    <text x="560" y="503" class="body">纠正样本从纠正步起监督</text>
-    <text x="560" y="532" class="body">直接成功样本按比例加入</text>
-    <text x="216" y="468" class="h green">verl · LoRA SFT</text>
-    <text x="216" y="503" class="body">从当前 Best 续训 3 遍</text>
-    <text x="216" y="532" class="body">生成候选 LoRA</text>
+    <text x="574" y="656" class="title" style="fill:#944b15">教师诊断</text>
+    <text x="574" y="688" class="code" style="fill:#944b15">teacher.py</text>
+    <text x="574" y="713" class="code" style="fill:#944b15">diagnose</text>
+    <text x="574" y="745" class="body">定位首错，取得纠正动作</text>
+    <text x="574" y="771" class="body">逐题保存回执，防止重发</text>
 
-    <text x="216" y="663" class="h">晋级评测 · 200 题</text>
-    <text x="216" y="698" class="body">准确率提升 ≥ 2 个百分点</text>
-    <text x="216" y="727" class="body">原正确题保持率 ≥ 50%</text>
-    <text x="560" y="663" class="h">选定 Best</text>
-    <text x="560" y="698" class="body">晋级则采用候选模型</text>
-    <text x="560" y="727" class="body">否则保留原 Best</text>
-    <text x="904" y="663" class="h">独立验收 · 200 题</text>
-    <text x="904" y="698" class="body">晋级集 ≥ 60% 且未送验</text>
-    <text x="904" y="727" class="body">验收 ≥ 70% 则导出模型</text>
+    <text x="915" y="656" class="title" style="fill:#166143">训练与评测</text>
+    <text x="915" y="688" class="code" style="fill:#166143">shopping.py</text>
+    <text x="915" y="713" class="code" style="fill:#166143">build_sft · train_sft</text>
+    <text x="915" y="745" class="body">调用核心框架完成当前步骤</text>
+    <text x="915" y="771" class="body">提交轮次时复用已有结果</text>
   </g>
 
-  <path d="M354 300H419" class="arrow"/>
-  <path d="M698 300H763" class="arrow"/>
-  <path d="M904 366V426" class="arrow"/>
-  <path d="M766 495H701" class="arrow"/>
-  <path d="M422 495H357" class="arrow"/>
-  <path d="M560 366V426" class="opt"/>
-  <path d="M216 561V621" class="arrow"/>
-  <path d="M354 690H419" class="arrow"/>
-  <path d="M698 690H763" class="arrow"/>
-  <g class="note" text-anchor="middle">
-    <text x="732" y="287" class="note">可核验</text>
-    <text x="732" y="326" class="note">错例</text>
-    <text x="732" y="482" class="note">成功</text>
-    <text x="732" y="677" class="note">送验</text>
-    <text x="575" y="403" class="note" text-anchor="start">直接成功 · 默认 0%</text>
+  <!-- Underlying services and the training backend. -->
+  <path d="M233 790V835" class="line"/>
+  <path d="M574 790V835" class="line"/>
+  <path d="M915 790V835" class="line"/>
+  <g fill="#e5ecf6">
+    <rect x="84" y="840" width="298" height="94" rx="13"/>
+    <rect x="425" y="840" width="298" height="94" rx="13"/>
+    <rect x="766" y="840" width="298" height="94" rx="13"/>
   </g>
-
-  <!-- Both a skipped submission and a failed acceptance can lead to the next round. -->
-  <path d="M904 756V781Q904 800 885 800H561" class="loop"/>
-  <path d="M560 756V800H43Q24 800 24 781V319Q24 300 43 300H75" class="loop"/>
-  <text x="726" y="789" class="note blue" text-anchor="middle">验收未通过</text>
-  <text x="303" y="789" class="note blue" text-anchor="middle">继续迭代时，从选定的 Best 重新采样</text>
-
-  <path d="M560 836V861" class="arrow"/>
-  <rect x="52" y="865" width="1016" height="60" rx="13" fill="#e4ebf5"/>
-  <g class="icon" color="#435e80" transform="translate(81 882)">
-    <path d="M1 4H12L16 8H31V26H1Z"/>
-    <path d="M1 12H31"/>
+  <g text-anchor="middle">
+    <text x="233" y="877" class="title">ShopSimulator</text>
+    <text x="233" y="911" class="body">购物交互与终局反馈</text>
+    <text x="574" y="877" class="title">教师模型 API</text>
+    <text x="574" y="911" class="body">DeepSeek 或兼容服务</text>
+    <text x="915" y="877" class="title">model-rsi</text>
+    <text x="915" y="911" class="body">回放 · verl 微调 · 晋级与验收</text>
   </g>
-  <text x="127" y="903" class="h">rsi-workspace/agent-runs/</text>
-  <text x="1039" y="902" class="body" text-anchor="end">每轮保存轨迹、监督数据、权重、日志与晋级记录</text>
 </svg>

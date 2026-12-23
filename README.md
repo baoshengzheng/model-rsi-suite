@@ -4,9 +4,19 @@
 
 ## 系统架构
 
-![Model-RSI Suite 架构图。外部 Agent 按 Skill 逐步调用工具，学生在 ShopSimulator 中采样，教师纠正首错，学生续写并用 verl 训练。晋级后选定的 Best 用于下一轮或独立验收。](docs/architecture.svg)
+**外部 Agent 选择下一步，`model-rsi-agent` 校验并执行这一步。** Agent 用 `status` 查看进度，再按 [Skill 第 4 节](.agents/skills/model-rsi-workflow/SKILL.md#4-一轮训练的工具调用链)从 `available` 中选择工具。图中的 1–6 表示一次 `call` 的内部处理过程。工具返回后，外部 Agent 根据回执决定是否继续。
 
-图中的 Best 指当前最优模型。虚线表示按比例加入直接成功样本，默认比例为 0。若本轮没有可训练样本，跳过训练和候选评测，直接判断原 Best 是否可以送验。完整工具顺序见 [Skill 第 4 节](.agents/skills/model-rsi-workflow/SKILL.md#4-一轮训练的工具调用链)。
+![model-rsi-agent 单次调用架构。解析参数、读取实验状态、检查工具依赖、记录待执行操作、调用指定工具、返回回执和可用工具。下方展示模拟器、教师 API 和 model-rsi 训练框架。](docs/architecture.svg)
+
+参数由 [defaults.py](model-rsi-agent/rsi_agent/defaults.py) 和 [parameters.py](model-rsi-agent/rsi_agent/parameters.py) 解析。新实验按 `--set`、`--config`、Skill 第 7 节的优先级取值。续跑使用已冻结的配置。
+
+**判分后，Agent 怎么知道可以调用教师？**
+
+1. **核对前置步骤。** Agent 指定 `score_trajectories`。[session.py](model-rsi-agent/rsi_agent/session.py) 加锁并读取当前轮次和工具记录，[tools.py](model-rsi-agent/rsi_agent/tools.py) 检查 `get_trajectories` 是否已完成。
+2. **执行判分。** [shopping.py](model-rsi-agent/rsi_agent/shopping.py) 调用 [trajectories.py](model-rsi-agent/rsi_agent/trajectories.py)，核对已保存的轨迹，按 `gold_purchase` 判分，将可核验错例写入 `train/selection.json`。工具回执中的 `receipt.result.selected` 给出错例数。
+3. **决定下一步。** 假设筛出 5 道错题。已配置教师密钥且本次命令的授权覆盖这 5 题时，`available` 会列出 `diagnose`。Agent 单独调用它后，[teacher.py](model-rsi-agent/rsi_agent/teacher.py) 才会读取错例清单并请求教师。若 `teacher_blocked=true`，补齐密钥或授权后重新查询 `status` 即可，无需重新判分。
+
+**中断恢复。** `protocol.json` 保存冻结配置，`state.json` 记录轮次与当前最优模型（Best），每轮的 `agent.json` 保存待执行记录和已完成事件。若 `pending` 非空，确认原进程已经退出并排除故障后，用 `retry` 恢复该工具。已暂停的实验用 `resume` 解除暂停。
 
 ## 项目结构
 
