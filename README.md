@@ -2,6 +2,12 @@
 
 用外部 Agent 驱动 Shopping 的迭代式监督微调。Agent 读取[工作流 Skill](.agents/skills/model-rsi-workflow/SKILL.md)，根据工具回执逐步执行。训练使用仓库内的 verl 源码和 LoRA。教师模型只负责定位首错和给出一个纠正动作。
 
+## 系统架构
+
+![Model-RSI Suite 架构图。外部 Agent 按 Skill 逐步调用工具，学生在 ShopSimulator 中采样，教师纠正首错，学生续写并用 verl 训练。晋级后选定的 Best 用于下一轮或独立验收。](docs/architecture.svg)
+
+图中的 Best 指当前最优模型。虚线表示按比例加入直接成功样本，默认比例为 0。若本轮没有可训练样本，跳过训练和候选评测，直接判断原 Best 是否可以送验。完整工具顺序见 [Skill 第 4 节](.agents/skills/model-rsi-workflow/SKILL.md#4-一轮训练的工具调用链)。
+
 ## 项目结构
 
 ~~~text
