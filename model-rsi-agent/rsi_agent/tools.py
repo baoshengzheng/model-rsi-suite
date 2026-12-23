@@ -16,8 +16,8 @@ REQUIRES = {
 DESCRIPTIONS = {
     "evaluate_best": "评测或复用当前 Best 的晋级集结果",
     "sample": "全量采样并保存原始训练轨迹",
-    "get_trajectories": "逐条取回完整轨迹，核对题号并冻结索引",
-    "score_trajectories": "按 gold_purchase 严格判分，筛选可验证错例",
+    "get_trajectories": "按题单顺序将全部初采轨迹合并为 trajectories.jsonl，每行一条完整轨迹",
+    "score_trajectories": "逐行读取 trajectories.jsonl，按 gold_purchase 判分并筛选可验证错例",
     "diagnose": "由教师定位首错并给出一个纠正动作",
     "continue_trajectories": "回放至首错，纠正后由学生自主续写一次",
     "build_sft": "按冻结配比构造监督数据",

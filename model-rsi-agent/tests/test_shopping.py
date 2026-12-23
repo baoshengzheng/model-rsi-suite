@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from rsi.correction.replay import replay
 from rsi.correction.failed_sources import select_sources
 from rsi.loop.controller import Backend, Loop, weights
-from rsi.loop.files import read, write
+from rsi.loop.files import digest, read, write
 from rsi_agent.sample_worker import collect_raw
 from rsi_agent.shopping import ShoppingRound
 from rsi_agent.session import Session
@@ -139,7 +139,7 @@ class TestShoppingRound(unittest.TestCase):
         run.evaluate_best()
         self.assertEqual(run.sample(), {"total": 2})
         self.assert_unscored()
-        self.assertFalse((run.train / "trajectories.json").exists())
+        self.assertFalse((run.train / "trajectories.jsonl").exists())
         self.assertEqual(run.get_trajectories()["total"], 2)
         self.assert_unscored()
         self.assertEqual(run.score_trajectories()["selected"], 1)
@@ -295,23 +295,101 @@ class TestShoppingRound(unittest.TestCase):
         self.assertEqual(self.tested, ["r001"])
         self.assertEqual(self.send.call_count, 2)
 
-    def test_changed_trace_or_index_blocks_scoring(self):
+    def test_scoring_and_queries_use_only_the_merged_file(self):
+        self.steps(STAGES[:2])
+        train = self.run_round.train
+        paths = sorted(train.glob("tasks/*/sample.json"))
+        # 中英文、内嵌换行和 CRLF 均须保留，错例摘要与原 sample.json 一致。
+        second = read(paths[1])
+        second["messages"][0]["content"] = "运动鞋\nshoes"
+        paths[1].write_bytes(json.dumps(second, ensure_ascii=False).encode() + b"\r\n")
+        samples = [read(p) for p in paths]
+        receipt = self.step("get_trajectories")["receipt"]["result"]
+        merged = train / "trajectories.jsonl"
+        self.assertFalse((train / "trajectories.json").exists())
+        self.assertEqual(receipt, dict(total=2, file=merged.name, sha256=digest(merged),
+                                      job_sha256=digest(train / "job.json")))
+        self.assertEqual(merged.read_bytes(), b"".join(p.read_bytes() for p in paths))
+        self.assertEqual([json.loads(row) for row in merged.read_bytes().splitlines()], samples)
+        self.assert_unscored()
+        # 若判分或查询重新打开单题文件，这里就会失败。
+        for path in paths:
+            path.rename(path.with_suffix(".saved"))
+        self.assertEqual(get_trajectories(train, task_id=2)["items"], samples[1:])
+        self.assertEqual(get_trajectories(train, offset=0, limit=2)["items"], samples)
+        result = self.step("score_trajectories")["receipt"]["result"]
+        self.assertEqual((result["direct"], result["selected"]), (1, 1))
+        for path in paths:
+            path.with_suffix(".saved").rename(path)
+        self.assertEqual(read(train / "selection.json")["items"][0]["sha256"], digest(paths[1]))
+        self.assertEqual(self.step("diagnose", grant=True)["receipt"]["result"]["total"], 1)
+
+    def test_changed_or_incomplete_merged_file_never_publishes_scores(self):
         self.steps(STAGES[:3])
         train = self.run_round.train
-        sample = train / "tasks/00000/sample.json"
-        original = read(sample)
-        write(sample, dict(original, steps=[]))
-        with self.assertRaises(ValueError):
+        merged = train / "trajectories.jsonl"
+        first, last = merged.read_bytes().splitlines(keepends=True)
+        for i, damaged in enumerate([first, last + first, first + first, first + b"{", first + b"null\n"]):
+            merged.write_bytes(damaged)
+            with self.assertRaises(ValueError):
+                get_trajectories(train, offset=0, limit=1)
+            with self.assertRaises(ValueError):
+                self.step("score_trajectories", retry=bool(i))
+            self.assertFalse(list(train.glob("tasks/*/result.json")))
+            self.assertFalse((train / "initial.json").exists())
+            self.assertFalse((train / "selection.json").exists())
+        merged.write_bytes(first + last)
+        self.assertEqual(self.step("score_trajectories", retry=True)["receipt"]["result"]["selected"], 1)
+
+    def test_receipt_binds_merged_file_to_job_and_never_falls_back_to_samples(self):
+        self.steps(STAGES[:3])
+        train = self.run_round.train
+        path = train / "job.json"
+        original = read(path)
+        write(path, dict(original, seed=999))
+        with self.assertRaisesRegex(ValueError, "初采任务不符"):
+            get_trajectories(train)
+        write(path, original)
+        (train / "trajectories.jsonl").unlink()
+        with self.assertRaisesRegex(ValueError, "缺少有效的 trajectories"):
             self.step("score_trajectories")
         self.assert_unscored()
-        write(sample, original)
-        index = train / "trajectories.json"
-        write(index, dict(read(index), extra=True))
+
+    def test_merge_is_atomic_and_retry_does_not_overwrite_a_different_file(self):
+        self.steps(STAGES[:2])
+        train = self.run_round.train
+        second = train / "tasks/00001/sample.json"
+        original = read(second)
+        write(second, dict(original, trajectory_id="1"))
+        with self.assertRaisesRegex(ValueError, "重复"):
+            self.step("get_trajectories")
+        merged = train / "trajectories.jsonl"
+        self.assertFalse(merged.exists())
+        self.assertFalse(list(train.glob(".trajectories-*")))
+        write(second, original)
+        self.step("get_trajectories", retry=True)
+        frozen = merged.read_bytes()
+        self.assertEqual(self.run_round.get_trajectories()["sha256"], digest(merged))
+        write(second, dict(original, steps=[]))
         with self.assertRaises(ValueError):
-            get_trajectories(train, task_id=1)
-        with self.assertRaises(ValueError):
-            self.step("score_trajectories", retry=True)
+            self.run_round.get_trajectories()
+        self.assertEqual(merged.read_bytes(), frozen)
         self.assert_unscored()
+
+    def test_legacy_index_receipt_still_supports_queries_and_scoring(self):
+        self.steps(STAGES[:2])
+        train = self.run_round.train
+        index = train / "trajectories.json"
+        items = [dict(task_id=i, trajectory_id=str(i), sha256=digest(path))
+                 for i, path in enumerate(sorted(train.glob("tasks/*/sample.json")), 1)]
+        write(index, dict(total=2, job_sha256=digest(train / "job.json"), items=items))
+        journal = train.parent / "agent.json"
+        saved = read(journal)
+        saved["events"].append(dict(tool="get_trajectories", result=dict(total=2, index_sha256=digest(index))))
+        write(journal, saved)
+        self.assertEqual(get_trajectories(train, task_id=2)["items"][0]["task_id"], 2)
+        self.assertEqual(self.step("score_trajectories")["receipt"]["result"]["selected"], 1)
+        self.assertFalse((train / "trajectories.jsonl").exists())
 
     def test_one_pass_selection_matches_original_including_unverifiable_and_guard(self):
         self.steps(STAGES[:2])

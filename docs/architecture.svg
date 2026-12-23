@@ -116,8 +116,8 @@
     <text x="233" y="656" class="title" style="fill:#126278">采样与轨迹处理</text>
     <text x="233" y="688" class="code" style="fill:#126278">sample_worker.py</text>
     <text x="233" y="713" class="code" style="fill:#126278">trajectories.py</text>
-    <text x="233" y="745" class="body">保存初采、获取完整轨迹</text>
-    <text x="233" y="771" class="body">判分并筛选可核验错例</text>
+    <text x="233" y="745" class="body">初采轨迹合并为 JSONL</text>
+    <text x="233" y="771" class="body">逐行判分并筛选可核验错例</text>
 
     <text x="574" y="656" class="title" style="fill:#944b15">教师诊断</text>
     <text x="574" y="688" class="code" style="fill:#944b15">teacher.py</text>

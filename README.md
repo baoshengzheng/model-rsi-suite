@@ -13,7 +13,7 @@
 **判分后，Agent 怎么知道可以调用教师？**
 
 1. **核对前置步骤。** Agent 指定 `score_trajectories`。[session.py](model-rsi-agent/rsi_agent/session.py) 加锁并读取当前轮次和工具记录，[tools.py](model-rsi-agent/rsi_agent/tools.py) 检查 `get_trajectories` 是否已完成。
-2. **执行判分。** [shopping.py](model-rsi-agent/rsi_agent/shopping.py) 调用 [trajectories.py](model-rsi-agent/rsi_agent/trajectories.py)，核对已保存的轨迹，按 `gold_purchase` 判分，将可核验错例写入 `train/selection.json`。工具回执中的 `receipt.result.selected` 给出错例数。
+2. **执行判分。** [shopping.py](model-rsi-agent/rsi_agent/shopping.py) 调用 [trajectories.py](model-rsi-agent/rsi_agent/trajectories.py)，逐行读取 `get_trajectories` 生成的 `train/trajectories.jsonl`，按 `gold_purchase` 判分，将可核验错例写入 `train/selection.json`。工具回执中的 `receipt.result.selected` 给出错例数。
 3. **决定下一步。** 假设筛出 5 道错题。已配置教师密钥且本次命令的授权覆盖这 5 题时，`available` 会列出 `diagnose`。Agent 单独调用它后，[teacher.py](model-rsi-agent/rsi_agent/teacher.py) 才会读取错例清单并请求教师。若 `teacher_blocked=true`，补齐密钥或授权后重新查询 `status` 即可，无需重新判分。
 
 **中断恢复。** `protocol.json` 保存冻结配置，`state.json` 记录轮次与当前最优模型（Best），每轮的 `agent.json` 保存待执行记录和已完成事件。若 `pending` 非空，确认原进程已经退出并排除故障后，用 `retry` 恢复该工具。已暂停的实验用 `resume` 解除暂停。
@@ -119,7 +119,7 @@ $model-rsi-workflow 新建 shop-v1，从 /models/shop-sft 开始，训练 1 轮�
 | 晋级 | `data/sft/validation.jsonl` | 200 | 在同一题单上计算增益和原正确题保持率 |
 | 独立验收 | `data/evaluation/tasks.jsonl` | 200 | 仅对达到送验线且从未验收过的选定版本执行 |
 
-1. 学生保存完整轨迹，Agent 获取并核对索引，再按有效的 `gold_purchase` 严格判分。
+1. 学生逐题保存初采结果。`get_trajectories` 按题单顺序合并为 `trajectories.jsonl`，每行一条完整轨迹。`score_trajectories` 逐行读取该文件，按 `gold_purchase` 严格判分。
 2. 对可核验的失败轨迹，教师定位首错并替换一个动作。环境回放成功后学生自主续写一次。纠正动作直接成功也可入库。
 3. 默认只训练纠正成功轨迹，从纠正步开始监督。可用 `direct_success_ratio` 加入直接成功样本。每轮从 Best 续训 3 个 epoch。
 4. 候选准确率至少提升 2 个百分点且原正确题保持率至少 50% 才晋级。选定版本达到 60% 可送验，验收达到 70% 后结束并导出。验收失败继续迭代，同一版本不重复送验，连续 4 轮未晋级暂停。

@@ -9,7 +9,7 @@ from rsi.loop.mixture import trained_mix
 from rsi.loop.teacher_round import finish_round
 
 from .teacher import diagnose
-from .trajectories import index_trajectories, score_trajectories
+from .trajectories import merge_trajectories, score_trajectories
 
 
 class CommitBackend(Backend):
@@ -57,7 +57,7 @@ class ShoppingRound:
     def get_trajectories(self):
         job = self._job()
         same_or_write(self.train / "job.json", job)
-        return index_trajectories(self.train, job)
+        return merge_trajectories(self.train, job)
 
     def score_trajectories(self):
         job = self._job()

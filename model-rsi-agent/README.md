@@ -15,8 +15,8 @@
 ~~~mermaid
 flowchart TD
     B[评测或复用 Best 主评] --> S[学生初采并保存完整轨迹]
-    S --> G[取回轨迹并冻结索引]
-    G --> J[严格判分并筛选可验证错例]
+    S --> G[按题单顺序合并为 trajectories.jsonl]
+    G --> J[逐行判分并筛选可验证错例]
     J --> D[教师定位首错并替换一步]
     D --> C[回放与学生续写]
     C --> M[按冻结配比组装 SFT 数据]
@@ -36,8 +36,8 @@ flowchart TD
 | --- | --- | --- |
 | 1 | `evaluate_best` | 当前 Best 的固定晋级集结果可用 |
 | 2 | `sample` | 训练题每题初采一次，保存 `tasks/00000/sample.json` 等原文和 `raw.json` |
-| 3 | `get_trajectories` | 逐条读取原文，核对题号、轨迹 ID、数量与结构，写入 `trajectories.json` |
-| 4 | `score_trajectories` | 验证索引与原文摘要，调用原 Shopping 判定器，输出逐题 `result.json`、`initial.json` 和 `selection.json` |
+| 3 | `get_trajectories` | 核对题号、轨迹 ID、数量与结构，按题单顺序合并为 `train/trajectories.jsonl`，每行一条完整轨迹 |
+| 4 | `score_trajectories` | 逐行读取合并文件并按 `gold_purchase` 判分，校验通过后写出逐题 `result.json`、统计 `initial.json` 和错例清单 `selection.json` |
 | 5 | `diagnose` | 每条可验证错例最多一次教师请求，保存首错证据与替换动作 |
 | 6 | `continue_trajectories` | 回放前缀并执行纠正动作，必要时由 Best 续写一次，保留严格成功分支 |
 | 7 | `build_sft` | 复用原混合逻辑和监督掩码，生成 `train.jsonl` 与 `mix.json` |
@@ -86,9 +86,9 @@ bash model-rsi-agent/scripts/agent.sh params --rounds 5 --series shop-v2 --outpu
 
 ### 逐步调用示例
 
-> 使用 $model-rsi-workflow 在 pilot 系列执行到取回完整轨迹为止，取出第一条供我核对。先不判分。
+> 使用 $model-rsi-workflow 在 pilot 系列合并本轮全部初采轨迹，然后逐行判分。先不调用教师。
 
-以下沿用上文的迁移路径，使用实验名 `pilot`。首次执行前先对该实验预览并检查输入。以下三个命令是三次独立请求。
+以下沿用上文的迁移路径，使用实验名 `pilot`。首次执行前先预览配置并检查输入。Agent 逐步调用以下四个工具，每次核对回执后再继续。
 
 **第一次**，确认 `registered` 为假或已核实原系列进度。即使 `available` 同时包含主评和初采，Skill 要求先评测 Best。
 
@@ -103,17 +103,25 @@ bash model-rsi-agent/scripts/agent.sh call evaluate_best --execute --series pilo
 bash model-rsi-agent/scripts/agent.sh call sample --execute --series pilot --output-dir /data/experiments --expected-round 1
 ~~~
 
-**第三次**，确认已保存本轮全部原始轨迹，再取回并冻结索引。
+**第三次**，确认初采完成，将本轮所有轨迹合并到一个文件。
 
 ~~~bash
 bash model-rsi-agent/scripts/agent.sh call get_trajectories --execute --series pilot --output-dir /data/experiments --expected-round 1
 ~~~
 
-用户要求只取回时停在这里。其余阶段也逐项单独调用。禁止把工具串成一次请求。旧版整轮入口 `run`、`auto` 和下一步推荐入口 `suggest` 已移除。
+回执中的 `file` 为 `trajectories.jsonl`，`total` 为轨迹条数，`sha256` 和 `job_sha256` 分别校验合并文件与采样配置。只需获取轨迹时停在这里。本例的完整文件位于 `/data/experiments/pilot/r001/train/trajectories.jsonl`。
+
+**第四次**，确认条数与初采一致后调用判分工具。它自动遍历本轮合并文件，校验通过后才写出判分结果。
+
+~~~bash
+bash model-rsi-agent/scripts/agent.sh call score_trajectories --execute --series pilot --output-dir /data/experiments --expected-round 1
+~~~
+
+逐题 `sample.json` 仍用于断点恢复、教师纠错和 SFT 来源复核。请保留这些文件。已提交旧索引的历史轮次仍按原回执读取。
 
 ### 只读取完整轨迹
 
-第 3 步完成后，按训练任务 ID 或题单顺序读取原始 JSON。只访问指定轮次的训练初采。索引只保存元数据和摘要，读取时返回原文，不推进状态、不触发判分或模型调用。
+第 3 步完成后，可按训练任务 ID 或题单顺序从合并文件读取原始 JSON。查询只访问指定轮次的训练初采，不推进状态、不触发判分或模型调用。
 
 ~~~bash
 # 读取 R001 的第一条完整轨迹
@@ -123,7 +131,7 @@ bash model-rsi-agent/scripts/agent.sh trajectories --series pilot --output-dir /
 bash model-rsi-agent/scripts/agent.sh trajectories --series pilot --output-dir /data/experiments --round 1 --task-id 1535
 ~~~
 
-返回的 `total` 为整轮轨迹数，`items` 包含完整的 `messages`、`steps`、终局信息和其他原始字段。`offset` 从 0 开始，每页 1 至 20 条。轨迹或索引校验失败时先检查原始文件，保留冻结记录。
+返回的 `total` 为整轮轨迹数，`items` 包含完整的 `messages`、`steps`、终局信息和其他原始字段。`offset` 从 0 开始，每页 1 至 20 条。校验失败时先核对合并文件和回执，保留原始文件及冻结记录。
 
 ### 进入纠错、训练和提交
 
@@ -156,6 +164,6 @@ bash model-rsi-agent/scripts/agent.sh call diagnose --execute --series pilot --o
 | [parameters.py](rsi_agent/parameters.py) | 实验参数覆盖、校验和冻结配置恢复 |
 | [tools.py](rsi_agent/tools.py) 和 [session.py](rsi_agent/session.py) | 输入依赖、权限、互斥、断点和回执 |
 | [sample_worker.py](rsi_agent/sample_worker.py) | 学生初采、保存原始轨迹和逐题恢复 |
-| [trajectories.py](rsi_agent/trajectories.py) | 轨迹取回、索引、分页查询与严格判分 |
+| [trajectories.py](rsi_agent/trajectories.py) | 合并完整轨迹、逐行判分、分页查询 |
 | [shopping.py](rsi_agent/shopping.py) 和 [teacher.py](rsi_agent/teacher.py) | 原项目适配、教师调用、回放、训练与提交 |
 | [__main__.py](rsi_agent/__main__.py) | CLI、系列目录与操作者参数 |
